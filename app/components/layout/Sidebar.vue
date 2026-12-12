@@ -30,7 +30,7 @@ function isActive(item: (typeof navItems)[number]) {
       <div class="contact-info">
         <div class="contact-item">
           <i class="fas fa-envelope"></i>
-          <a href="mailto:ErfanShahabi@outlook.com">ErfanShahabi@outlook.com</a>
+          <a href="mailto:erfshahabi@gmail.com">erfshahabi@gmail.com</a>
         </div>
       </div>
       <a href="/Erfan_Shahabi_cv.pdf" download class="btn-download">Download CV</a>
