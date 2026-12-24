@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Two-Step Cognitive Annotation</title>
+<title>Cognitive Annotation</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -31,6 +31,15 @@ label.opt:has(input:checked) { border-color:#6366f1; background:#eef2ff; }
 .tag.g { background:#15803d; } .tag.a1 { background:#b45309; } .tag.a2 { background:#4f46e5; }
 .phase-badge { font-size:.8rem; font-weight:700; padding:4px 10px; border-radius:12px; white-space:nowrap; background:#eef2ff; color:#4338ca; }
 .phase-badge.p2, .phase-badge.p3 { background:#f0fff5; color:#15803d; }
+.rate-box { border-radius:8px; padding:12px; margin-top:12px; background:#eef2ff; border:1px solid #c7d2fe; }
+.rate-box.dis { background:#fff8e6; border-color:#fde68a; }
+.rating { display:flex; gap:8px; margin-top:8px; }
+.rating input { position:absolute; opacity:0; }
+.rating label { cursor:pointer; padding:6px 14px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-weight:700; }
+.rating input:checked + label { background:#4f46e5; color:#fff; border-color:#4f46e5; }
+.rating input:focus-visible + label { outline:2px solid #4f46e5; outline-offset:2px; }
+.rating input:disabled + label { cursor:default; }
+.scale-hint { font-size:.8rem; color:#64748b; margin-top:4px; }
 .guide-overlay { display:none; position:fixed; inset:0; background:rgba(30,30,60,.55); z-index:3000; overflow-y:auto; padding:30px 15px; }
 .guide-overlay.open { display:block; }
 .guide-card { max-width:720px; margin:0 auto; background:#fff; border-radius:15px; padding:28px; }
@@ -39,8 +48,8 @@ label.opt:has(input:checked) { border-color:#6366f1; background:#eef2ff; }
 <body>
 <div id="identity-screen">
   <form class="card p-4 shadow" style="width:440px;border-radius:15px" onsubmit="event.preventDefault();startApp()">
-    <h4 class="mb-2 text-center fw-bold">Two-Step Cognitive Annotation</h4>
-    <p class="text-muted small text-center mb-3">Step 1: read the first two utterances and predict the persuadee's state in their next reply. Step 2: read all three utterances and answer again. The gold answer is shown after both steps.</p>
+    <h4 class="mb-2 text-center fw-bold">Cognitive Annotation</h4>
+    <p class="text-muted small text-center mb-3">Step 1: read the first two utterances and predict the persuadee's state in their next reply. Step 2: read all three utterances and answer again. Step 3: see the gold answer and rate the gold and the distractors.</p>
     <input id="user-name" class="form-control mb-2" placeholder="Full Name" aria-label="Full Name" autocomplete="name" required>
     <input id="user-email" type="email" class="form-control mb-3" placeholder="Email Address" aria-label="Email Address" autocomplete="email" required>
     <button class="btn btn-primary w-100 fw-bold">Enter</button>
@@ -56,7 +65,8 @@ label.opt:has(input:checked) { border-color:#6366f1; background:#eef2ff; }
       <li><b>Step 1 (two utterances):</b> you see the post and the persuader's comment. Predict the persuadee's state in their next reply.</li>
       <li><b>Step 2 (three utterances):</b> the persuadee's reply is revealed. Answer the same questions again. You may keep or change your choice.</li>
       <li>Each post appears in two samples, each with a different persuader comment and reply. Judge each conversation on its own.</li>
-      <li>A submitted step cannot be changed. The gold answer appears after Step 2.</li>
+      <li>A submitted step cannot be changed.</li>
+      <li><b>Step 3 (rate):</b> the gold answer is revealed. For each aspect, give one score from 1 to 5 to the gold and one to the three distractors together.</li>
     </ul>
     <h6 class="fw-bold">The three aspects</h6>
     <ul class="mb-0">
@@ -64,6 +74,10 @@ label.opt:has(input:checked) { border-color:#6366f1; background:#eef2ff; }
       <li><b>Emotion</b>: the persuadee's feeling state.</li>
       <li><b>Intent</b>: the persuadee's goal or underlying reason for what they say.</li>
     </ul>
+    <h6 class="fw-bold mt-3">Rating the gold (1 = completely wrong, 5 = completely correct)</h6>
+    <p>A good gold answer reflects the state expressed in the <b>final utterance</b>, captures the underlying state rather than repeating the words, and is compact.</p>
+    <h6 class="fw-bold">Rating the distractors (1 = bad, 5 = good)</h6>
+    <p class="mb-0">Good distractors are plausible in this conversation but <b>definitely wrong</b>, and match the gold in style and length.</p>
   </div>
 </div>
 
@@ -120,7 +134,7 @@ function startApp(){
   if(!name||!email) return alert("Please provide your name and email.");
   user={name,email};
   $("identity-screen").style.display="none";
-  const first=dataset.findIndex((_,i)=>getRec(i).step<3); cur=first<0?0:first;
+  const first=dataset.findIndex((_,i)=>getRec(i).step<4); cur=first<0?0:first;
   render();
 }
 
@@ -130,7 +144,7 @@ function render(){
   $("page-info").textContent=`Sample ${cur+1} / ${dataset.length}`;
   $("prev").disabled=cur===0; $("next").disabled=cur===dataset.length-1;
   $("phase-badge").className="phase-badge p"+step;
-  $("phase-badge").textContent=["Step 1 · Two utterances","Step 2 · Three utterances","Done · Gold shown"][step-1];
+  $("phase-badge").textContent=["Step 1 · Two utterances","Step 2 · Three utterances","Step 3 · Rate","Done"][step-1];
   $("dialogue").innerHTML=s.conversation.slice(0,step===1?2:3).map((t,i)=>
     `<div class="utterance ${i===2?"final":""}"><div class="author-meta">${esc(t.role)} — ${esc(t.author)}</div><div>${esc(t.text.trim())}</div></div>`).join("")
     +(step===1?`<div class="utterance hidden-turn">The persuadee's reply will appear after you submit Step 1.</div>`:"");
@@ -142,11 +156,12 @@ function render(){
       const tags=(n===q.gold?'<span class="tag g">GOLD</span>':"")+(rec.answers.two_utterances[d]===n?'<span class="tag a1">STEP 1</span>':"")+(rec.answers.three_utterances[d]===n?'<span class="tag a2">STEP 2</span>':"");
       return `<div class="opt ${n===q.gold?"gold":""}">${esc(o)}${tags}</div>`;
     }).join("");
-    return `<div class="mb-4 p-3 border rounded" role="group" aria-label="${d}"><div class="aspect">${d}</div><div class="text-muted small mb-2">${step<3?QTEXT[step](d):"Your two answers and the gold answer"}</div>${opts}</div>`;
+    return `<div class="mb-4 p-3 border rounded" role="group" aria-label="${d}"><div class="aspect">${d}</div><div class="text-muted small mb-2">${step<3?QTEXT[step](d):"Your two answers and the gold answer"}</div>${opts}${step>2?rateHtml(d,rec):""}</div>`;
   }).join("");
-  const last=dataset.every((_,i)=>getRec(i).step===3);
+  const last=dataset.every((_,i)=>getRec(i).step===4);
   $("action").innerHTML= step===1?'<button class="btn btn-primary w-100 fw-bold" onclick="submitStep()">Submit Step 1 &amp; show the reply</button>'
     :step===2?'<button class="btn btn-primary w-100 fw-bold" onclick="submitStep()">Submit Step 2 &amp; show the gold</button>'
+    :step===3?'<button class="btn btn-primary w-100 fw-bold" onclick="submitRatings()">Submit ratings &amp; next</button>'
     :last?'<button class="btn btn-success w-100 fw-bold" onclick="exportData()">All done: export JSON</button>'
     :'<button class="btn btn-primary w-100 fw-bold" onclick="nextOpen()">Next sample</button>';
   renderSidebar(); window.scrollTo({top:0,behavior:"instant"});
@@ -162,14 +177,30 @@ function submitStep(){
   // jump to what is new: the reply after Step 1, the gold after Step 2
   (r.step===2?document.querySelector(".utterance.final"):$("questions")).scrollIntoView({behavior:"instant",block:"start"});
 }
+const RATE = {gold_score:["How well does the <b>gold</b> answer describe the final utterance?","1 = completely wrong · 5 = completely correct",""],
+  distractors_score:["Overall, how good are the other three as <b>distractors</b> (plausible but definitely wrong)?","1 = bad distractors · 5 = good distractors","dis"]};
+function rateHtml(d,rec){
+  const saved=(rec.ratings||{})[d]||{};
+  return Object.entries(RATE).map(([k,[q,hint,cls]])=>`<div class="rate-box ${cls}" role="group" aria-label="${d} ${k}"><div>${q}</div><div class="rating">`
+    +[1,2,3,4,5].map(n=>`<input type="radio" name="${d}_${k}" id="${d}_${k}_${n}" value="${n}" ${saved[k]===n?"checked":""} ${rec.step===4?"disabled":""} onchange="rate('${d}','${k}',${n})"><label for="${d}_${k}_${n}">${n}</label>`).join("")
+    +`</div><div class="scale-hint">${hint}</div></div>`).join("");
+}
+function rate(d,k,n){ const r=getRec(cur); r.ratings=r.ratings||{}; r.ratings[d]={...r.ratings[d],[k]:n}; saveRec(cur,r); }
+function submitRatings(){
+  const r=getRec(cur);
+  for(const d of DIMS) for(const k in RATE) if(!r.ratings||!r.ratings[d]||!r.ratings[d][k]) return alert(`Please rate both the gold and the distractors for "${d}".`);
+  r.submitted_at.ratings=new Date().toISOString(); r.step=4;
+  if(!saveRec(cur,r)) return;
+  if(dataset.every((_,i)=>getRec(i).step===4)){ render(); $("action").scrollIntoView({behavior:"instant",block:"center"}); } else nextOpen();
+}
 function go(i){ if(i<0||i>=dataset.length) return; cur=i; render(); }
-function nextOpen(){ for(let k=1;k<=dataset.length;k++){ const i=(cur+k)%dataset.length; if(getRec(i).step<3) return go(i); } }
+function nextOpen(){ for(let k=1;k<=dataset.length;k++){ const i=(cur+k)%dataset.length; if(getRec(i).step<4) return go(i); } }
 function toggleSidebar(){ $("sidebar").classList.toggle("open"); }
 function toggleGuide(){ $("guide-overlay").classList.toggle("open"); }
 function renderSidebar(){
   const steps=dataset.map((_,i)=>getRec(i).step);
-  $("nav-summary").textContent=`(${steps.filter(x=>x===3).length}/${dataset.length})`;
-  $("sample-list").innerHTML=dataset.map((s,i)=>`<button class="sample-item ${i===cur?"current":""}" onclick="go(${i});toggleSidebar()"><span>${i+1}. ${esc(s.title.replace(/^CMV:\s*/,"").slice(0,28))}</span><span style="color:${["#94a3b8","#d97706","#16a34a"][steps[i]-1]}">${["○","◐","●"][steps[i]-1]}</span></button>`).join("");
+  $("nav-summary").textContent=`(${steps.filter(x=>x===4).length}/${dataset.length})`;
+  $("sample-list").innerHTML=dataset.map((s,i)=>`<button class="sample-item ${i===cur?"current":""}" onclick="go(${i});toggleSidebar()"><span>${i+1}. ${esc(s.title.replace(/^CMV:\s*/,"").slice(0,28))}</span><span style="color:${["#94a3b8","#d97706","#d97706","#16a34a"][steps[i]-1]}">${["○","◐","◐","●"][steps[i]-1]}</span></button>`).join("");
 }
 
 function buildResults(){
@@ -180,9 +211,10 @@ function buildResults(){
     for(const d of DIMS){
       const q=s.dims[d], one=n=>n?{option:n,text:q.options[n-1],is_gold:n===q.gold}:null;
       const a=one(r.answers.two_utterances[d]), b=one(r.answers.three_utterances&&r.answers.three_utterances[d]);
-      questions[d]={options:q.options, gold:{option:q.gold,text:q.options[q.gold-1]}, answer_two_utterances:a, answer_three_utterances:b, changed:b?a.option!==b.option:null};
+      questions[d]={options:q.options, gold:{option:q.gold,text:q.options[q.gold-1]}, answer_two_utterances:a, answer_three_utterances:b, changed:b?a.option!==b.option:null,
+        ratings:{gold_score:null,distractors_score:null,...(r.ratings||{})[d]}};
     }
-    out.push({user, index:s.index, branch_id:s.branch_id, branch_source:s.branch_source, title:s.title, complete:r.step===3, questions, submitted_at:r.submitted_at});
+    out.push({user, index:s.index, branch_id:s.branch_id, branch_source:s.branch_source, title:s.title, complete:r.step===4, questions, submitted_at:r.submitted_at});
   });
   return out;
 }
