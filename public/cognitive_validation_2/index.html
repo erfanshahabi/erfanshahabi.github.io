@@ -51,7 +51,7 @@ label.opt:has(input:checked) { border-color:#6366f1; background:#eef2ff; }
 <div id="identity-screen">
   <form class="card p-4 shadow" style="width:440px;border-radius:15px" onsubmit="event.preventDefault();startApp()">
     <h4 class="mb-2 text-center fw-bold">Cognitive Annotation</h4>
-    <p class="text-muted small text-center mb-3">Step 1: read the first two utterances and predict the persuadee's state in their next reply. Step 2: read all three utterances and answer again. Step 3: see the gold answer and rate the gold and the distractors.</p>
+    <p class="text-muted small text-center mb-3">Part 1: for all samples, read the first two utterances and predict the persuadee's state in their next reply. Part 2: go through the samples again with the reply shown, answer again, then see the gold answer and rate it.</p>
     <input id="user-name" class="form-control mb-2" placeholder="Full Name" aria-label="Full Name" autocomplete="name" required>
     <input id="user-email" type="email" class="form-control mb-3" placeholder="Email Address" aria-label="Email Address" autocomplete="email" required>
     <button class="btn btn-primary w-100 fw-bold">Enter</button>
@@ -64,12 +64,12 @@ label.opt:has(input:checked) { border-color:#6366f1; background:#eef2ff; }
     <div class="d-flex justify-content-between"><h4 class="fw-bold">Guidelines</h4><button class="btn-close" aria-label="Close" onclick="toggleGuide()"></button></div>
     <p>The <b>persuadee</b> is the author of the original post (OP). The <b>persuader</b> replies to them.</p>
     <ul>
-      <li><b>Step 1 (two utterances):</b> you see the post and the persuader's comment. Predict the persuadee's state in their next reply.</li>
-      <li><b>Step 2 (three utterances):</b> the persuadee's reply is revealed. Answer the same questions again. You may keep or change your choice.</li>
-      <li>Each post appears in two samples, each with a different persuader comment and reply. Judge each conversation on its own.</li>
+      <li><b>Part 1, Step 1 (two utterances):</b> for every sample, you see the post and the persuader's comment. Predict the persuadee's state in their next reply.</li>
+      <li><b>Part 2, Step 2 (three utterances):</b> the persuadee's reply is shown. Answer the same questions again. Your choice may be the same or different.</li>
+      <li>Each post appears in two samples, each with a different persuader comment and reply. Judge each conversation on its own. No reply is shown until you finish Part 1, because one reply can give away the other.</li>
       <li>Turn on <b>Show summaries</b> to read shortened versions of long texts. You can switch back to the full text at any time.</li>
       <li>A submitted step cannot be changed.</li>
-      <li><b>Step 3 (rate):</b> the gold answer is revealed. For each aspect, give one score from 1 to 5 to the gold and one to the three distractors together.</li>
+      <li><b>Part 2, Step 3 (rate):</b> the gold answer is revealed. For each aspect, give one score from 1 to 5 to the gold and one to the three distractors together.</li>
     </ul>
     <h6 class="fw-bold">The three aspects</h6>
     <ul class="mb-0">
@@ -102,6 +102,7 @@ label.opt:has(input:checked) { border-color:#6366f1; background:#eef2ff; }
       <h2 id="title" class="fw-bold mb-0" style="font-size:1.4rem"></h2><span id="phase-badge"></span>
     </div>
     <hr>
+    <div id="part-note" class="alert alert-info py-2 small"></div>
     <div class="form-check form-switch mb-3">
       <input class="form-check-input" type="checkbox" role="switch" id="sum-toggle" onchange="setSummary(this.checked)">
       <label class="form-check-label fw-bold" for="sum-toggle">Show summaries</label>
@@ -132,6 +133,12 @@ const key = () => "two_stage_annotation_v2:"+user.email.toLowerCase();
 const sid = i => dataset[i].branch_id+"|"+dataset[i].branch_source;   // two samples share a branch_id
 const load = () => JSON.parse(localStorage.getItem(key())||"{}");
 const getRec = i => load()[sid(i)] || {step:1, draft:{}, answers:{}, submitted_at:{}};
+// Part 1 = Step 1 for every sample. Replies stay hidden until it is finished, since siblings give each other away.
+const steps = () => { const a=load(); return dataset.map((_,i)=>(a[sid(i)]||{step:1}).step); };
+const inPart1 = () => steps().some(s=>s===1);
+const viewOf = i => { const s=getRec(i).step; return s>1 && inPart1() ? "wait" : s; };
+const isOpen = i => inPart1() ? getRec(i).step===1 : getRec(i).step<4;
+const sibling = i => dataset.findIndex((s,j)=>j!==i && s.branch_id===dataset[i].branch_id);
 function saveRec(i, rec){
   const all = load(); all[sid(i)] = rec;
   try { localStorage.setItem(key(), JSON.stringify(all)); return true; }
@@ -155,30 +162,33 @@ function startApp(){
   if(!name||!email) return alert("Please provide your name and email.");
   user={name,email};
   $("identity-screen").style.display="none";
-  const first=dataset.findIndex((_,i)=>getRec(i).step<4); cur=first<0?0:first;
+  const first=dataset.findIndex((_,i)=>isOpen(i)); cur=first<0?0:first;
   render();
 }
 
 function render(){
-  const s=dataset[cur], rec=getRec(cur), step=rec.step;
+  const s=dataset[cur], rec=getRec(cur), step=viewOf(cur), p1=inPart1(), all=steps();
+  $("part-note").innerHTML=p1?`<b>Part 1 of 2</b> · ${all.filter(x=>x>1).length}/${dataset.length} answered. Replies are shown in Part 2, after all samples are answered.`
+    :`<b>Part 2 of 2</b> · ${all.filter(x=>x===4).length}/${dataset.length} completed. The persuadee's reply is now shown in green.`;
   $("title").textContent=s.title;
   $("page-info").textContent=`Sample ${cur+1} / ${dataset.length}`;
   $("prev").disabled=cur===0; $("next").disabled=cur===dataset.length-1;
   $("phase-badge").className="phase-badge p"+step;
-  $("phase-badge").textContent=["Step 1 · Two utterances","Step 2 · Three utterances","Step 3 · Rate","Done"][step-1];
+  $("phase-badge").textContent=step==="wait"?"Step 1 submitted":["Step 1 · Two utterances","Step 2 · Three utterances","Step 3 · Rate","Done"][step-1];
   renderDialogue();
   $("questions").innerHTML=DIMS.map(d=>{
     const q=s.dims[d];
     const opts=q.options.map((o,k)=>{
       const n=k+1;
+      if(step==="wait") return `<div class="opt">${esc(o)}${rec.answers.two_utterances[d]===n?'<span class="tag a1">STEP 1</span>':""}</div>`;
       if(step<3) return `<label class="opt"><input type="radio" name="${d}" value="${n}" ${rec.draft[d]===n?"checked":""} onchange="pick('${d}',${n})">${esc(o)}</label>`;
       const tags=(n===q.gold?'<span class="tag g">GOLD</span>':"")+(rec.answers.two_utterances[d]===n?'<span class="tag a1">STEP 1</span>':"")+(rec.answers.three_utterances[d]===n?'<span class="tag a2">STEP 2</span>':"");
       return `<div class="opt ${n===q.gold?"gold":""}">${esc(o)}${tags}</div>`;
     }).join("");
-    return `<div class="mb-4 p-3 border rounded" role="group" aria-label="${d}"><div class="aspect">${d}</div><div class="text-muted small mb-2">${step<3?QTEXT[step](d):"Your two answers and the gold answer"}</div>${opts}${step>2?rateHtml(d,rec):""}</div>`;
+    return `<div class="mb-4 p-3 border rounded" role="group" aria-label="${d}"><div class="aspect">${d}</div><div class="text-muted small mb-2">${step==="wait"?"Your submitted answer":step<3?QTEXT[step](d):"Your two answers and the gold answer"}</div>${opts}${step>2?rateHtml(d,rec):""}</div>`;
   }).join("");
-  const last=dataset.every((_,i)=>getRec(i).step===4);
-  $("action").innerHTML= step===1?'<button class="btn btn-primary w-100 fw-bold" onclick="submitStep()">Submit Step 1 &amp; show the reply</button>'
+  const last=all.every(x=>x===4);
+  $("action").innerHTML= step===1?'<button class="btn btn-primary w-100 fw-bold" onclick="submitStep()">Submit Step 1 &amp; next</button>'
     :step===2?'<button class="btn btn-primary w-100 fw-bold" onclick="submitStep()">Submit Step 2 &amp; show the gold</button>'
     :step===3?'<button class="btn btn-primary w-100 fw-bold" onclick="submitRatings()">Submit ratings &amp; next</button>'
     :last?'<button class="btn btn-success w-100 fw-bold" onclick="exportData()">All done: export JSON</button>'
@@ -186,22 +196,26 @@ function render(){
   renderSidebar(); window.scrollTo({top:0,behavior:"instant"});
 }
 function renderDialogue(){
-  const s=dataset[cur], step=getRec(cur).step;
+  const s=dataset[cur], step=viewOf(cur), two=step===1||step==="wait";
   $("sum-toggle").checked=summaryOn();
-  if(summaryOn() && step<3) markSeen(sid(cur)+"|"+STEPS[step]);
-  $("dialogue").innerHTML=s.conversation.slice(0,step===1?2:3).map((t,i)=>block(`${t.role} — ${t.author}`,t.text,t.summary,i===2?"final":"")).join("")
-    +(step===1?`<div class="utterance hidden-turn">The persuadee's reply will appear after you submit Step 1.</div>`:"");
+  if(summaryOn() && (step===1||step===2)) markSeen(sid(cur)+"|"+STEPS[step]);
+  $("dialogue").innerHTML=s.conversation.slice(0,two?2:3).map((t,i)=>block(`${t.role} — ${t.author}`,t.text,t.summary,i===2?"final":"")).join("")
+    +(two?`<div class="utterance hidden-turn">The persuadee's reply will appear in Part 2, after you answer Step 1 for all samples.</div>`:"");
 }
 function pick(d,n){ const r=getRec(cur); r.draft[d]=n; saveRec(cur,r); }
 function submitStep(){
   const r=getRec(cur);
   for(const d of DIMS) if(!r.draft[d]) return alert(`Please answer the "${d}" question.`);
-  const name=STEPS[r.step];
+  const name=STEPS[r.step], wasStep1=r.step===1;
+  if(wasStep1){ // true only if the older version of this page already showed the sibling's reply
+    const o=getRec(sibling(cur)); r.blind=true; r.sibling_reply_seen=o.step>1 && !o.blind; }
   r.answers[name]=r.draft; r.summary_viewed={...r.summary_viewed,[name]:!!seenMap()[sid(cur)+"|"+name]}; r.submitted_at[name]=new Date().toISOString(); r.draft={}; r.step++;
   if(!saveRec(cur,r)) return;
-  render();
-  // jump to what is new: the reply after Step 1, the gold after Step 2
-  (r.step===2?document.querySelector(".utterance.final"):$("questions")).scrollIntoView({behavior:"instant",block:"start"});
+  if(wasStep1){ // next unanswered sample, or the start of Part 2
+    if(inPart1()) return nextOpen();
+    go(dataset.findIndex((_,i)=>isOpen(i))); return alert("Part 1 is finished. In Part 2 you see each sample again, now with the persuadee's reply.");
+  }
+  render(); $("questions").scrollIntoView({behavior:"instant",block:"start"});   // the gold
 }
 const RATE = {gold_score:["How well does the <b>gold</b> answer describe the final utterance?","1 = completely wrong · 5 = completely correct",""],
   distractors_score:["Overall, how good are the other three as <b>distractors</b> (plausible but definitely wrong)?","1 = bad distractors · 5 = good distractors","dis"]};
@@ -220,17 +234,19 @@ function submitRatings(){
   if(dataset.every((_,i)=>getRec(i).step===4)){ render(); $("action").scrollIntoView({behavior:"instant",block:"center"}); } else nextOpen();
 }
 function go(i){ if(i<0||i>=dataset.length) return; cur=i; render(); }
-function nextOpen(){ for(let k=1;k<=dataset.length;k++){ const i=(cur+k)%dataset.length; if(getRec(i).step<4) return go(i); } }
+function nextOpen(){ for(let k=1;k<=dataset.length;k++){ const i=(cur+k)%dataset.length; if(isOpen(i)) return go(i); } }
 function toggleSidebar(){ $("sidebar").classList.toggle("open"); }
 function toggleGuide(){ $("guide-overlay").classList.toggle("open"); }
 function renderSidebar(){
-  const steps=dataset.map((_,i)=>getRec(i).step);
-  $("nav-summary").textContent=`(${steps.filter(x=>x===4).length}/${dataset.length})`;
-  $("sample-list").innerHTML=dataset.map((s,i)=>`<button class="sample-item ${i===cur?"current":""}" onclick="go(${i});toggleSidebar()"><span>${i+1}. ${esc(s.title.replace(/^CMV:\s*/,"").slice(0,28))}</span><span style="color:${["#94a3b8","#d97706","#d97706","#16a34a"][steps[i]-1]}">${["○","◐","◐","●"][steps[i]-1]}</span></button>`).join("");
+  const all=steps(), p1=inPart1(), color=x=>x===1?"#94a3b8":x===4&&!p1?"#16a34a":"#d97706", mark=x=>x===1?"○":x===4&&!p1?"●":"◐";
+  $("nav-summary").textContent=`(${all.filter(x=>p1?x>1:x===4).length}/${dataset.length})`;
+  $("sample-list").innerHTML=dataset.map((s,i)=>`<button class="sample-item ${i===cur?"current":""}" onclick="go(${i});toggleSidebar()"><span>${i+1}. ${esc(s.title.replace(/^CMV:\s*/,"").slice(0,28))}</span><span style="color:${color(all[i])}">${mark(all[i])}</span></button>`).join("");
 }
 
 function buildResults(){
   const out=[];
+  // answers from the older page: the reply appeared right after Step 1, so the earlier sibling gave the later one away
+  const seen=(i,r)=>{ if(r.blind) return r.sibling_reply_seen; const o=getRec(sibling(i)); return o.step>1 && !o.blind && o.submitted_at.two_utterances<r.submitted_at.two_utterances; };
   dataset.forEach((s,i)=>{
     const r=getRec(i); if(r.step===1) return;
     const questions={};
@@ -240,7 +256,7 @@ function buildResults(){
       questions[d]={options:q.options, gold:{option:q.gold,text:q.options[q.gold-1]}, answer_two_utterances:a, answer_three_utterances:b, changed:b?a.option!==b.option:null,
         ratings:{gold_score:null,distractors_score:null,...(r.ratings||{})[d]}};
     }
-    out.push({user, index:s.index, branch_id:s.branch_id, branch_source:s.branch_source, title:s.title, complete:r.step===4, questions,
+    out.push({user, index:s.index, branch_id:s.branch_id, branch_source:s.branch_source, title:s.title, complete:r.step===4, sibling_reply_seen_before_step1:seen(i,r), questions,
       summary_viewed:{two_utterances:false,three_utterances:false,...r.summary_viewed}, submitted_at:r.submitted_at});
   });
   return out;
