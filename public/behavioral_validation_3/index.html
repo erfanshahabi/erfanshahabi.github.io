@@ -174,7 +174,7 @@ function buildResults(){
     const one=o=>({option:o,text:s.options[o]});
     // winner + swapped keep the format of the first behavioral round
     out.push({user, index:s.index, eval_id:s.eval_id, branch_id:s.branch_id, title:s.title, winner:r.winner, swapped:false,
-      answer:{...one(r.winner),is_gold:r.winner===s.gold}, gold:one(s.gold), summary_viewed:!!r.summary_viewed, timestamp:r.timestamp});
+      answer:{...one(r.winner),is_gold:r.winner===s.gold}, gold:one(s.gold), summary_viewed:!!r.summary_viewed});
   });
   return out;
 }

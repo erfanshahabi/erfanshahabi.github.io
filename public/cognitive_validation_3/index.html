@@ -261,7 +261,7 @@ function buildResults(){
         ratings:{gold_score:null,distractors_score:null,...(r.ratings||{})[d]}};
     }
     out.push({user, options_version:"2026-12-27", index:s.index, eval_id:s.eval_id, branch_id:s.branch_id, branch_source:s.branch_source, title:s.title, complete:r.step===4, sibling_reply_seen_before_step1:seen(i,r), questions,
-      summary_viewed:{two_utterances:false,three_utterances:false,...r.summary_viewed}, submitted_at:r.submitted_at});
+      summary_viewed:{two_utterances:false,three_utterances:false,...r.summary_viewed}});
   });
   return out;
 }
